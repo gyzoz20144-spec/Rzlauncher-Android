@@ -11,8 +11,19 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: "2.9.9"
+      - name: Matikan Discord
+        run: |
+          sed -i '/discord_partner_sdk/d' app/build.gradle
+          sed -i '/DiscordSocialSdkInit/d' app/src/main/java/org/levimc/launcher/core/discord/DiscordPresence.java
+          sed -i 's/mappingFileUploadEnabled true/mappingFileUploadEnabled false/' app/build.gradle
+      - name: Firebase palsu
+        run: |
+          echo '{"project_info":{"project_number":"000000000000","project_id":"ci-placeholder"},"client":[{"client_info":{"mobilesdk_app_id":"1:000000000000:android:0000000000000000000000","android_client_info":{"package_name":"org.levimc.launcher"}},"api_key":[{"current_key":"AIzaSyCIOnlyPlaceholderKey"}]}],"configuration_version":"1"}' > app/google-services.json
       - run: chmod +x gradlew && ./gradlew assembleDebug --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: apk
-          path: "**/*.apk"
+          path: app/build/outputs/apk/debug/*.apk
