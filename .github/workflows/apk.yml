@@ -59,6 +59,160 @@ jobs:
           s = re.sub(r'.*loadAvatar\(images, R\.id\.author_avatar.*\n', '', s)
           open(j, 'w', encoding='utf-8').write(s)
           PY
+      - name: Tampilan baru
+        run: |
+          python3 - <<'PY'
+          # Tampilan baru Rz Launcher: tema ungu dan beranda baru
+          import pathlib, re
+          res = pathlib.Path('app/src/main/res')
+
+          def warna(folder, daftar):
+              for f in (res/folder).glob('colors*.xml'):
+                  s = f.read_text(encoding='utf-8')
+                  for nama, nilai in daftar.items():
+                      s = re.sub(rf'(<color name="{nama}">)[^<]*(</color>)', rf'\g<1>{nilai}\g<2>', s)
+                  f.write_text(s, encoding='utf-8')
+
+          warna('values-night', dict(primary='#A21CFF', secondary='#C77DFF', primary_container='#2A1245',
+              on_primary_container='#D9A6FF', on_surface_variant='#C77DFF', accent_text='#C77DFF',
+              ui_heading='#B45CFF', glow_green='#B45CFF', background='#07030E', surface='#130B22',
+              surface_variant='#1C1131', outline='#332250', divider='#2F2148', ui_default='#24173B'))
+          warna('values', dict(primary='#8B00F0', secondary='#6D00C2', primary_container='#F1E4FF',
+              on_primary_container='#5B00A8', on_surface_variant='#5B00A8', accent_text='#7A00D9',
+              ui_heading='#7A00D9', background='#FBF8FF', surface='#F4ECFF', surface_variant='#ECE0FF'))
+
+          p = pathlib.Path('app/src/main/java/org/levimc/launcher/util/ThemePalette.java')
+          p.write_text(p.read_text(encoding='utf-8').replace('0xFF10B981', '0xFFA21CFF'), encoding='utf-8')
+
+          for folder, a, b in [('values', '#EBDCFF', '#F8F2FF'), ('values-night', '#3A0D6B', '#12081F')]:
+              (res/folder/'rz_colors.xml').write_text(f'<resources><color name="rz_hero_a">{a}</color><color name="rz_hero_b">{b}</color></resources>\n', encoding='utf-8')
+          (res/'drawable/rz_hero.xml').write_text('''<shape xmlns:android="http://schemas.android.com/apk/res/android">
+              <gradient android:angle="315" android:startColor="@color/rz_hero_a" android:endColor="@color/rz_hero_b" />
+              <corners android:radius="16dp" />
+          </shape>
+          ''', encoding='utf-8')
+
+          W, M, FONT = 'android:layout_width', 'match_parent', 'android:fontFamily="@font/misans"'
+          def size(w, h): return f'android:layout_width="{w}" android:layout_height="{h}"'
+          WR = size('wrap_content', 'wrap_content')
+          MW = size(M, 'wrap_content')
+          CLICK = 'android:clickable="true" android:focusable="true"'
+
+          def text(attrs, isi='', warna='text_primary', sp=13, bold=False):
+              t = f'android:text="{isi}"' if isi else ''
+              b = 'android:textStyle="bold"' if bold else ''
+              return f'<TextView {attrs} {FONT} {t} {b} android:textColor="@color/{warna}" android:textSize="{sp}sp" android:singleLine="true" android:ellipsize="end" />'
+
+          def chip(nama, ikon, dp=28):
+              return f'''<FrameLayout android:id="@+id/home_{nama}_chip" {size(f"{dp}dp", f"{dp}dp")} android:background="@drawable/bg_ui_icon_chip">
+            <ImageView android:id="@+id/home_{nama}_icon" {size("18dp", "18dp")} android:layout_gravity="center" android:scaleType="fitCenter" android:src="@drawable/{ikon}" android:importantForAccessibility="no" />
+          </FrameLayout>'''
+
+          def card(idnya, attrs, isi, klik=''):
+              return f'''<com.google.android.material.card.MaterialCardView android:id="@+id/{idnya}" style="@style/Widget.Levi.Card" {attrs} app:cardCornerRadius="16dp" {klik}>
+          <LinearLayout {size(M, M)} android:orientation="vertical" android:padding="12dp">
+          {isi}
+          </LinearLayout>
+          </com.google.android.material.card.MaterialCardView>'''
+
+          def tile(nama_row, nama_chip, ikon, label, idc):
+              return f'''<LinearLayout android:id="@+id/content_{nama_row}_row" {size("0dp", M)} android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:background="@drawable/bg_ui_row" {CLICK}>
+            {chip(nama_chip, ikon, 26)}
+            {text(f'android:id="@+id/{idc}" {WR}', "0", sp=18, bold=True)}
+            {text(WR, label, "text_secondary", 10)}
+          </LinearLayout>'''
+
+          def baris(idnya, nama, ikon, label):
+              return f'''<LinearLayout android:id="@+id/{idnya}" {MW} android:minHeight="40dp" android:gravity="center_vertical" android:orientation="horizontal" android:background="@drawable/bg_ui_row" {CLICK}>
+            {chip(nama, ikon, 26)}
+            {text(f'{size("0dp", "wrap_content")} android:layout_weight="1" android:layout_marginStart="8dp"', label, sp=12)}
+          </LinearLayout>'''
+
+          hero = f'''<com.google.android.material.card.MaterialCardView android:id="@+id/main_card" style="@style/Widget.Levi.Card" {size("0dp", M)} android:layout_weight="1.1" app:cardCornerRadius="16dp">
+          <LinearLayout {size(M, M)} android:orientation="vertical" android:padding="14dp" android:background="@drawable/rz_hero">
+            <LinearLayout {MW} android:gravity="center_vertical" android:orientation="horizontal">
+              <ImageView {size("52dp", "52dp")} android:src="@drawable/ic_leaf_logo" android:importantForAccessibility="no" />
+              <LinearLayout {size("0dp", "wrap_content")} android:layout_weight="1" android:layout_marginStart="12dp" android:orientation="vertical">
+                {text(f'android:id="@+id/minecraft_title_text" {WR}', "Rz Launcher", "accent_text", 26, True)}
+                <LinearLayout {WR} android:orientation="horizontal" android:gravity="center_vertical">
+                  {text(WR, "Minecraft Bedrock", "text_secondary", 12)}
+                  <TextView android:id="@+id/loader_chip" style="@style/Widget.Levi.Tag.Accent" {WR} android:layout_marginStart="8dp" android:text="@string/pkg_loader_name" android:textSize="10sp" {CLICK} android:visibility="gone" />
+                </LinearLayout>
+              </LinearLayout>
+              <ProgressBar android:id="@+id/progress_loader" style="?android:attr/progressBarStyleSmall" {WR} android:visibility="gone" />
+            </LinearLayout>
+            <View {size(M, "0dp")} android:layout_weight="1" />
+            <LinearLayout {MW} android:gravity="center_vertical" android:orientation="horizontal">
+              <LinearLayout android:id="@+id/select_version_button" {size("0dp", "46dp")} android:layout_weight="1" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="10dp" android:paddingEnd="10dp" android:background="@drawable/bg_ui_row" {CLICK}>
+                <ImageView android:id="@+id/home_instance_icon" {size("30dp", "30dp")} android:src="@drawable/ic_minecraft_cube" android:importantForAccessibility="no" />
+                <LinearLayout {size("0dp", "wrap_content")} android:layout_weight="1" android:layout_marginStart="8dp" android:orientation="vertical">
+                  {text(WR, "@string/current_instance", "text_secondary", 10)}
+                  {text(f'android:id="@+id/text_minecraft_version" {WR}', bold=True)}
+                </LinearLayout>
+                <ImageView {size("16dp", "16dp")} android:src="@drawable/ic_ui_expand_more" app:tint="@color/text_primary" android:importantForAccessibility="no" />
+              </LinearLayout>
+              <com.google.android.material.button.MaterialButton android:id="@+id/home_instance_settings_button" style="@style/Widget.Levi.Button.Icon" {size("44dp", "46dp")} android:contentDescription="@string/instance_settings_title" app:icon="@drawable/ic_instance_gears" app:iconSize="20dp" app:backgroundTint="@android:color/transparent" app:strokeWidth="0dp" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/home_launch_group" {size(M, "50dp")} android:layout_marginTop="8dp" android:background="@drawable/v161_home_launch_group" android:gravity="center_vertical" android:orientation="horizontal">
+              <com.google.android.material.button.MaterialButton android:id="@+id/launch_button" style="@style/Widget.Levi.Button.Primary" {size("0dp", "50dp")} android:layout_weight="1" android:insetTop="0dp" android:insetBottom="0dp" android:stateListAnimator="@null" android:text="@string/launch" android:textSize="16sp" android:textStyle="bold" app:backgroundTint="@android:color/transparent" app:cornerRadius="8dp" app:icon="@drawable/ic_nav_launch" app:iconGravity="textStart" app:iconSize="20dp" />
+              <View android:id="@+id/home_launch_divider" {size("1dp", "24dp")} android:alpha="0.4" android:background="@color/on_primary" />
+              <ImageView android:id="@+id/home_launch_menu_button" {size("44dp", "50dp")} android:padding="12dp" android:background="@drawable/bg_ui_row" android:src="@drawable/ic_ui_expand_more" android:contentDescription="@string/home_launch_options" app:tint="@color/on_primary" {CLICK} />
+            </LinearLayout>
+            <LinearLayout {MW} android:layout_marginTop="8dp" android:gravity="center_vertical" android:orientation="horizontal">
+              <ImageView {size("14dp", "14dp")} android:src="@drawable/ic_ui_lightbulb" app:tint="@color/text_secondary" android:importantForAccessibility="no" />
+              {text(f'android:id="@+id/tip_text" {size("0dp", "wrap_content")} android:layout_weight="1" android:layout_marginStart="6dp"', warna="text_secondary", sp=11)}
+            </LinearLayout>
+          </LinearLayout>
+          </com.google.android.material.card.MaterialCardView>'''
+
+          judul = lambda isi: text(f'{size("0dp", "wrap_content")} android:layout_weight="1"', isi, sp=13, bold=True)
+          link = lambda idnya, isi: text(f'android:id="@+id/{idnya}" {WR} android:padding="4dp" android:background="@drawable/bg_ui_row" {CLICK}', isi, "accent_text", 11)
+
+          mod = card("mod_card", f'{size("0dp", M)} android:layout_weight="1" android:layout_marginEnd="4dp"', f'''
+          <LinearLayout {MW} android:gravity="center_vertical">{judul("@string/mods_section_title")}{link("manage_mods_button", "@string/home_manage")}</LinearLayout>
+          <FrameLayout {size(M, "0dp")} android:layout_weight="1">
+            <ScrollView android:id="@+id/home_mods_scroll" {size(M, M)} android:scrollbars="none" android:visibility="gone">
+              <LinearLayout android:id="@+id/mods_list_container" {MW} android:orientation="vertical" />
+            </ScrollView>
+            <LinearLayout android:id="@+id/home_mods_empty" {size(M, M)} android:gravity="center" android:orientation="vertical">
+              <ImageView {size("30dp", "30dp")} android:src="@drawable/ic_ui_puzzle" app:tint="@color/accent_text" android:importantForAccessibility="no" />
+              <TextView android:id="@+id/home_mods_empty_text" {WR} {FONT} android:gravity="center" android:text="@string/home_mods_empty" android:textColor="@color/text_secondary" android:textSize="11sp" />
+            </LinearLayout>
+          </FrameLayout>''', CLICK)
+
+          unduh = card("misc_card", f'{size("0dp", M)} android:layout_weight="1" android:layout_marginStart="4dp"', f'''
+          <LinearLayout {MW} android:gravity="center_vertical">{chip("download", "ic_ui_cloud_download", 22)}{text(f'{size("0dp", "wrap_content")} android:layout_weight="1" android:layout_marginStart="6dp"', "@string/home_content_download", sp=13, bold=True)}</LinearLayout>
+          <ScrollView {size(M, "0dp")} android:layout_weight="1" android:scrollbars="none">
+            <LinearLayout {MW} android:orientation="vertical">
+              {baris("misc_pkg_row", "pkg", "ic_modules", "@string/pkg_title_mods")}
+              {baris("misc_curseforge_row", "curseforge", "ic_qa_curseforge", "@string/curseforge_title")}
+            </LinearLayout>
+          </ScrollView>''')
+
+          konten = card("content_mgmt_card", f'{size(M, "0dp")} android:layout_weight="1" android:layout_marginTop="8dp"', f'''
+          <LinearLayout {MW} android:gravity="center_vertical">{chip("content", "ic_content", 22)}{text(f'{size("0dp", "wrap_content")} android:layout_weight="1" android:layout_marginStart="6dp"', "@string/content_mgmt_section_title", sp=13, bold=True)}{link("content_view_all", "@string/home_view_all")}</LinearLayout>
+          <LinearLayout {size(M, "0dp")} android:layout_weight="1" android:orientation="horizontal" android:baselineAligned="false">
+            {tile("worlds", "worlds", "ic_ui_globe", "@string/worlds_category", "content_worlds_count")}
+            {tile("resource_packs", "resource_packs", "ic_ui_image", "@string/resource_packs_category", "content_resource_packs_count")}
+            {tile("skin_packs", "skin_packs", "ic_tshirt", "@string/skin_packs_category", "content_skin_packs_count")}
+          </LinearLayout>''')
+
+          (res/'layout/activity_main.xml').write_text(f'''<?xml version="1.0" encoding="utf-8"?>
+          <org.levimc.launcher.ui.widget.HomeDashboardLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/root_layout" {size(M, M)} android:orientation="vertical" android:padding="10dp">
+          <LinearLayout {size(M, M)} android:orientation="horizontal" android:baselineAligned="false">
+          {hero}
+          <LinearLayout {size("0dp", M)} android:layout_weight="1" android:layout_marginStart="8dp" android:orientation="vertical">
+          <LinearLayout {size(M, "0dp")} android:layout_weight="1.15" android:orientation="horizontal" android:baselineAligned="false">
+          {mod}
+          {unduh}
+          </LinearLayout>
+          {konten}
+          </LinearLayout>
+          </LinearLayout>
+          </org.levimc.launcher.ui.widget.HomeDashboardLayout>
+          ''', encoding='utf-8')
+          print('Tampilan baru terpasang')
+          PY
       - name: Firebase palsu
         run: |
           echo '{"project_info":{"project_number":"000000000000","project_id":"ci-placeholder"},"client":[{"client_info":{"mobilesdk_app_id":"1:000000000000:android:0000000000000000000000","android_client_info":{"package_name":"org.levimc.launcher"}},"api_key":[{"current_key":"AIzaSyCIOnlyPlaceholderKey"}]}],"configuration_version":"1"}' > app/google-services.json
