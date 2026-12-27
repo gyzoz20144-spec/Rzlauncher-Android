@@ -23,6 +23,7 @@ jobs:
         run: sed -i -E '/http|about_author_role|about_github_repo|Downloads?\//! s/LeviLauncher/Rz Launcher/g' app/src/main/res/values*/strings.xml
       - name: Ganti logo
         run: |
+          sudo apt-get update && sudo apt-get install -y imagemagick
           convert rz_logo.png -alpha set -bordercolor black -border 1 -fuzz 6% -fill none -floodfill +0+0 black -shave 1x1 -resize 512x512 /tmp/logo.png
           for f in app/src/main/res/drawable*/ic_leaf_logo.png; do cp /tmp/logo.png "$f"; done
           f=app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
