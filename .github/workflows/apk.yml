@@ -19,6 +19,13 @@ jobs:
           sed -i '/discord_partner_sdk/d' app/build.gradle
           sed -i '/DiscordSocialSdkInit/d' app/src/main/java/org/levimc/launcher/core/discord/DiscordPresence.java
           sed -i 's/mappingFileUploadEnabled true/mappingFileUploadEnabled false/' app/build.gradle
+      - name: Pengganti library Discord
+        run: |
+          sed -i 's/^application_id=.*/application_id=0/' discord.properties
+          dir=app/src/main/jniLibs/arm64-v8a
+          nm -D --undefined-only $dir/libgxcore.so | awk '$2 ~ /^Discord_/ {print "void* " $2 "(void){return 0;}"}' > /tmp/stub.c
+          test -s /tmp/stub.c
+          $ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android28-clang -shared -fPIC -Wl,-soname,libdiscord_partner_sdk.so -Wl,-z,max-page-size=16384 /tmp/stub.c -o $dir/libdiscord_partner_sdk.so
       - name: Ganti nama
         run: sed -i -E '/http|about_author_role|about_github_repo|Downloads?\//! s/LeviLauncher/Rz Launcher/g' app/src/main/res/values*/strings.xml
       - name: Ganti logo
