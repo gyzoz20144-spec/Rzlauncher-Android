@@ -23,9 +23,65 @@ jobs:
         run: |
           sed -i 's/^application_id=.*/application_id=0/' discord.properties
           dir=app/src/main/jniLibs/arm64-v8a
-          nm -D --undefined-only $dir/libgxcore.so | awk '$2 ~ /^Discord_/ {print "void* " $2 "(void){return 0;}"}' > /tmp/stub.c
-          test -s /tmp/stub.c
-          $ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android28-clang -shared -fPIC -Wl,-soname,libdiscord_partner_sdk.so -Wl,-z,max-page-size=16384 /tmp/stub.c -o $dir/libdiscord_partner_sdk.so
+          cat > /tmp/stub.c <<'EOF'
+          typedef __SIZE_TYPE__ size_t;
+          typedef int key_t_;
+          int pthread_once(int *, void (*)(void));
+          int pthread_key_create(key_t_ *, void (*)(void *));
+          void *pthread_getspecific(key_t_);
+          int pthread_setspecific(key_t_, const void *);
+          void *calloc(size_t, size_t);
+          void *realloc(void *, size_t);
+          void *memalign(size_t, size_t);
+          void free(void *);
+          void abort(void);
+
+          typedef struct { size_t size, align, index; const void *templ; } control;
+          typedef struct { size_t n; void **p; } table;
+          static key_t_ key;
+          static int once;
+          static size_t count;
+
+          static void destroy(void *v) {
+              table *t = v;
+              for (size_t i = 0; i < t->n; i++) free(t->p[i]);
+              free(t->p);
+              free(t);
+          }
+          static void init(void) { if (pthread_key_create(&key, destroy)) abort(); }
+
+          void *__emutls_get_address(control *c) {
+              pthread_once(&once, init);
+              size_t i = __atomic_load_n(&c->index, __ATOMIC_ACQUIRE);
+              if (!i) {
+                  size_t baru = __atomic_add_fetch(&count, 1, __ATOMIC_SEQ_CST), nol = 0;
+                  i = __atomic_compare_exchange_n(&c->index, &nol, baru, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST) ? baru : nol;
+              }
+              table *t = pthread_getspecific(key);
+              if (!t) {
+                  if (!(t = calloc(1, sizeof *t))) abort();
+                  pthread_setspecific(key, t);
+              }
+              if (i > t->n) {
+                  void **p = realloc(t->p, i * sizeof *p);
+                  if (!p) abort();
+                  for (size_t j = t->n; j < i; j++) p[j] = 0;
+                  t->p = p;
+                  t->n = i;
+              }
+              if (!t->p[i - 1]) {
+                  char *m = memalign(c->align < 16 ? 16 : c->align, c->size);
+                  if (!m) abort();
+                  for (size_t j = 0; j < c->size; j++) m[j] = c->templ ? ((const char *)c->templ)[j] : 0;
+                  t->p[i - 1] = m;
+              }
+              return t->p[i - 1];
+          }
+          EOF
+          nm -D --undefined-only $dir/libgxcore.so | awk '$2 ~ /^Discord_/ {print "void* " $2 "(void){return 0;}"}' >> /tmp/stub.c
+          grep -q '^void\* Discord_' /tmp/stub.c
+          $ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android28-clang -shared -fPIC -O2 -fno-builtin -Wl,-soname,libdiscord_partner_sdk.so -Wl,-z,max-page-size=16384 /tmp/stub.c -o $dir/libdiscord_partner_sdk.so
+          nm -D --defined-only $dir/libdiscord_partner_sdk.so | grep -q __emutls_get_address
       - name: Ganti nama
         run: sed -i -E '/http|about_author_role|about_github_repo|Downloads?\//! s/LeviLauncher/Rz Launcher/g' app/src/main/res/values*/strings.xml
       - name: Ganti logo
@@ -222,7 +278,7 @@ jobs:
           PY
       - name: Firebase palsu
         run: |
-          echo '{"project_info":{"project_number":"000000000000","project_id":"ci-placeholder"},"client":[{"client_info":{"mobilesdk_app_id":"1:000000000000:android:0000000000000000000000","android_client_info":{"package_name":"org.levimc.launcher"}},"api_key":[{"current_key":"AIzaSyCIOnlyPlaceholderKey"}]}],"configuration_version":"1"}' > app/google-services.json
+          echo '{"project_info":{"project_number":"000000000000","project_id":"ci-placeholder"},"client":[{"client_info":{"mobilesdk_app_id":"1:000000000000:android:0000000000000000000000","android_client_info":{"package_name":"org.levimc.launcher"}},"api_key
       - name: Kunci CurseForge
         env:
           CF_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
@@ -232,3 +288,4 @@ jobs:
         with:
           name: apk
           path: app/build/outputs/apk/debug/*.apk
+          
